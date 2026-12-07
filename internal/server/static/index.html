@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wextract</title>
+<style>
+  /* one file, no framework: the UI talks to the same API scripts do */
+  :root {
+    --bg: #060a09; --bg1: #0a1210; --bg2: #0e1a16; --line: #16302a; --line2: #1f4a3e;
+    --fg: #3ee8a6; --fg-hi: #b8fce2; --fg-dim: #2bb887; --fg-mute: #1f8a68;
+    --accent: #4499ee; --attn: #ff9900; --err: #ff6f66;
+    --r: 3px; --font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 13px/1.5 var(--font); }
+  header { display: flex; align-items: baseline; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 15px; letter-spacing: 0.08em; color: var(--fg-hi); text-transform: uppercase; }
+  header .sub { color: var(--fg-mute); font-size: 11px; }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 0; min-height: calc(100vh - 46px); }
+  .side { border-right: 1px solid var(--line); padding: 14px; }
+  .detail { padding: 14px 18px; overflow: auto; max-height: calc(100vh - 46px); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .side { border-right: 0; border-bottom: 1px solid var(--line); } }
+
+  form label { display: block; margin: 10px 0 3px; font-size: 11px; color: var(--fg-mute); text-transform: uppercase; letter-spacing: 0.05em; }
+  input, select, button { font: inherit; color: var(--fg); background: var(--bg1); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px; }
+  input, select { width: 100%; }
+  input:focus, select:focus { outline: none; border-color: var(--line2); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { cursor: pointer; background: var(--bg2); border: 1px solid var(--line2); color: var(--fg-hi); }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--bg2); border-color: var(--line2); }
+  .btn.sm { padding: 2px 8px; font-size: 11px; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  #go { width: 100%; margin-top: 12px; padding: 8px; }
+  .hint { font-size: 11px; color: var(--fg-mute); margin-top: 6px; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-mute); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 5px 6px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: top; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--bg1); }
+  tr.sel td { background: var(--bg2); }
+  .url { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-dim); }
+  .st { white-space: nowrap; }
+  .st.done { color: var(--fg); } .st.running { color: var(--accent); } .st.failed { color: var(--err); }
+  .acts { white-space: nowrap; text-align: right; }
+  .acts button { margin-left: 4px; }
+  #msg { margin: 10px 0 0; font-size: 12px; color: var(--attn); min-height: 16px; white-space: pre-wrap; }
+
+  .detail h2 { margin: 0 0 2px; font-size: 14px; color: var(--fg-hi); }
+  .meta { color: var(--fg-mute); font-size: 11px; margin-bottom: 10px; }
+  .meta b { color: var(--fg-dim); font-weight: 400; }
+  pre { background: var(--bg1); border: 1px solid var(--line); padding: 10px; border-radius: var(--r); overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 60vh; }
+  .ent { border-color: var(--line2); color: var(--fg-hi); }
+  .empty { color: var(--fg-mute); margin-top: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>wextract</h1>
+  <span class="sub" id="sum">…</span>
+</header>
+<main>
+  <div class="side">
+    <form id="f">
+      <label for="url">URL</label>
+      <input id="url" name="url" placeholder="https://example.com/page" required>
+      <label>Mode</label>
+      <select id="mode">
+        <option value="page">page — one URL, Markdown</option>
+        <option value="crawl">crawl — walk the pagination</option>
+      </select>
+      <div>
+        <label for="what">Entities — what to extract (optional)</label>
+        <input id="what" placeholder="all book titles and their codes">
+        <div class="hint">a plain-language instruction; the LLM answers JSON</div>
+      </div>
+      <div id="cw" hidden>
+        <div class="row2">
+          <div><label for="mp">Max pages</label><input id="mp" type="number" min="1" max="200" value="10"></div>
+          <div><label for="mn">Max next presses</label><input id="mn" type="number" min="0" max="100" value="0"></div>
+        </div>
+        <label for="ud">Until date (stop when older)</label>
+        <input id="ud" type="date">
+        <div class="hint">?p= links are followed automatically; max next presses covers JS pagination</div>
+      </div>
+      <button id="go" class="btn primary" type="submit">Get page</button>
+    </form>
+    <div id="msg"></div>
+    <table>
+      <thead><tr><th>#</th><th>url</th><th>status</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="detail" id="detail"><div class="empty">pick an extraction on the left, or fetch one above</div></div>
+</main>
+<script>
+  // state: the selected id and whether a crawl of ours is running (polling)
+  let sel = null, polling = null;
+  const $ = (id) => document.getElementById(id);
+
+  const mode = $("mode");
+  function syncMode() {
+    // entities are optional on a page and the instruction of an entities crawl; constraints are crawl-only
+    $("cw").hidden = mode.value !== "crawl";
+    $("go").textContent = mode.value === "crawl" ? "Start crawl" : "Get page";
+  }
+  mode.onchange = syncMode;
+
+  function say(t) { $("msg").textContent = t || ""; }
+
+  // — submit: page or crawl —
+  $("f").onsubmit = async (ev) => {
+    ev.preventDefault();
+    say("");
+    const url = $("url").value.trim();
+    if (!url) return;
+    const what = $("what").value.trim();
+    try {
+      if (mode.value === "page") {
+        const q = new URLSearchParams({ url });
+        if (what) q.set("what", what);
+        const res = await fetch("/get?" + q);
+        if (!res.ok) { say(await errText(res)); return; }
+        const ct = res.headers.get("content-type") || "";
+        if (ct.includes("json")) {
+          const j = await res.json();
+          await loadList();
+          show(j.id !== undefined ? j.id : null, j);
+        } else {
+          const md = await res.text();
+          await loadList();
+          const id = res.headers.get("x-extraction-id");
+          if (id) show(+id); else showMD(url, md);
+        }
+      } else {
+        const body = { url, mode: what ? "entities" : "md" };
+        if (what) body.what = what;
+        if (+$("mp").value > 0) body.max_pages = +$("mp").value;
+        if (+$("mn").value > 0) body.max_next = +$("mn").value;
+        if ($("ud").value) body.until_date = $("ud").value;
+        const res = await fetch("/crawl", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        if (!res.ok) { say(await errText(res)); return; }
+        const j = await res.json();
+        say("crawl " + j.id + " started");
+        await loadList();
+        show(j.id);
+        ensurePolling();
+      }
+    } catch (e) { say(String(e)); }
+  };
+
+  async function errText(res) {
+    try { const j = await res.json(); return j.error || res.statusText; } catch { return res.statusText; }
+  }
+
+  // — list —
+  async function loadList() {
+    const res = await fetch("/extractions");
+    if (!res.ok) return;
+    const rows = await res.json();
+    const tb = $("rows");
+    tb.innerHTML = "";
+    let running = false;
+    for (const e of rows) {
+      if (e.status === "running") running = true;
+      const tr = document.createElement("tr");
+      tr.className = "row" + (sel === e.id ? " sel" : "");
+      tr.onclick = () => show(e.id);
+      tr.innerHTML = `<td>${e.id}</td><td class="url" title="${esc(e.url)}">${esc(e.url)}</td>` +
+        `<td class="st ${e.status}">${e.status}${e.kind === "crawl" && e.pages ? " " + e.pages + "p" : ""}</td>`;
+      const td = document.createElement("td");
+      td.className = "acts";
+      const rf = btn("refresh", () => refresh(e.id));
+      const dl = btn("delete", async () => { await fetch("/extractions/" + e.id, { method: "DELETE" }); if (sel === e.id) { sel = null; $("detail").innerHTML = `<div class="empty">pick an extraction on the left</div>`; } loadList(); });
+      td.append(rf, dl);
+      tr.append(td);
+      tb.append(tr);
+    }
+    if (!running && polling) { clearInterval(polling); polling = null; }
+  }
+
+  function btn(label, fn) {
+    const b = document.createElement("button");
+    b.className = "btn sm"; b.textContent = label; b.onclick = (ev) => { ev.stopPropagation(); fn(); };
+    return b;
+  }
+
+  function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  // — detail —
+  async function show(id, prefetched) {
+    sel = id;
+    const e = prefetched || await (await fetch("/extractions/" + id)).json();
+    if (!e || e.error && !e.md) { renderDetail(e); return; }
+    renderDetail(e);
+    if (e.status === "running") ensurePolling();
+  }
+
+  function renderDetail(e) {
+    if (!e) { $("detail").innerHTML = `<div class="empty">nothing</div>`; return; }
+    const bits = [`<b>url</b> ${esc(e.url)}`, `<b>kind</b> ${esc(e.kind)}`, `<b>status</b> ${esc(e.status)}`];
+    if (e.method) bits.push(`<b>method</b> ${esc(e.method)}`);
+    if (e.pages) bits.push(`<b>pages</b> ${e.pages}`);
+    if (e.stopped) bits.push(`<b>stopped</b> ${esc(e.stopped)}`);
+    if (e.title) bits.push(`<b>title</b> ${esc(e.title)}`);
+    let html = `<h2>${esc(e.title || e.url)}</h2><div class="meta">${bits.join(" · ")}</div>`;
+    if (e.error) html += `<div class="meta" style="color:var(--err)">${esc(e.error)}</div>`;
+    if (e.entities) html += `<div class="meta">entities</div><pre class="ent">${esc(fmtEntities(e.entities))}</pre>`;
+    if (e.md) html += `<div class="meta">markdown</div><pre>${esc(e.md)}</pre>`;
+    $("detail").innerHTML = html || `<div class="empty">still running…</div>`;
+    loadList();
+  }
+
+  function fmtEntities(e) {
+    try { return JSON.stringify(typeof e === "string" ? JSON.parse(e) : e, null, 2); } catch { return String(e); }
+  }
+
+  function showMD(url, md) {
+    $("detail").innerHTML = `<h2>${esc(url)}</h2><div class="meta">markdown</div><pre>${esc(md)}</pre>`;
+  }
+
+  async function refresh(id) {
+    const res = await fetch("/extractions/" + id + "/refresh", { method: "POST" });
+    if (!res.ok) { say(await errText(res)); return; }
+    if (res.status === 202) { ensurePolling(); }
+    await loadList();
+    show(id);
+  }
+
+  // — polling: only while something runs —
+  function ensurePolling() {
+    if (polling) return;
+    polling = setInterval(async () => {
+      await loadList();
+      if (sel) {
+        const res = await fetch("/extractions/" + sel);
+        if (res.ok) renderDetail(await res.json());
+      }
+    }, 2000);
+  }
+
+  // — header sum —
+  async function sum() {
+    try {
+      const h = await (await fetch("/healthz")).json();
+      $("sum").textContent = `v${h.version} · ${h.pages} pages · ${h.crawls} crawls · ${h.running} running`;
+    } catch { $("sum").textContent = "offline"; }
+  }
+
+  syncMode(); loadList(); sum(); setInterval(sum, 15000);
+</script>
+</body>
+</html>
