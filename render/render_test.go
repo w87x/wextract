@@ -58,3 +58,17 @@ func TestLooksLikeChallenge(t *testing.T) {
 		}
 	}
 }
+
+func TestPageOptsNoLinksKeepsText(t *testing.T) {
+	html := []byte(`<html><body><article><p>Read <a href="/docs/guide">the guide</a> first.</p></article></body></html>`)
+	p := PageOpts(html, "https://site.example/", false)
+	// the anchor text survives, the target does not: reading text, not a map
+	for _, want := range []string{"Read", "the guide", "first."} {
+		if !strings.Contains(p.MD, want) {
+			t.Errorf("markdown missing %q:\n%s", want, p.MD)
+		}
+	}
+	if strings.Contains(p.MD, "](/docs/guide)") || strings.Contains(p.MD, "site.example/docs") {
+		t.Errorf("link target survived links=false:\n%s", p.MD)
+	}
+}

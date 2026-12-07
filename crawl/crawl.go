@@ -65,11 +65,36 @@ type Result struct {
 	Stopped  string           // human phrase for why the walk ended
 }
 
-// Crawler bundles the dependencies a walk needs.
+// Crawler bundles the dependencies a walk needs. Both are interfaces:
+// the fetcher and the LLM that ship with this module satisfy them, and
+// so can a host with its own fetching ladder or model stack.
 type Crawler struct {
-	Fetcher *fetch.Fetcher
-	LLM     *llm.Client
+	Fetcher Fetcher
+	LLM     LLM
 }
+
+// Fetcher is the page source a walk runs on. The production
+// implementation is *fetch.Fetcher, but the interface exists so a
+// host with a richer ladder (per-host learning, guards, archive
+// fallback) can feed the walk pages its own way while the crawl
+// package keeps the walking logic: next-link detection, caps, dup
+// and date stops.
+type Fetcher interface {
+	Fetch(ctx context.Context, rawURL string) (*fetch.Result, error)
+	HeadlessAvailable() bool
+	ClickNext(ctx context.Context, rawURL string, maxPresses int, onPage func(html []byte, finalURL string)) (presses int, stopped string)
+}
+
+// LLM extracts entities from one page of text mid-walk.
+type LLM interface {
+	Extract(ctx context.Context, instruction, pageText string) ([]map[string]any, error)
+}
+
+// compile-time proof that the shipped implementations still fit.
+var (
+	_ Fetcher = (*fetch.Fetcher)(nil)
+	_ LLM     = (*llm.Client)(nil)
+)
 
 // Run walks the pagination. Errors on individual pages end the walk —
 // a crawl that silently skips a broken page produces a gap the operator
@@ -83,6 +108,11 @@ func (c *Crawler) Run(ctx context.Context, spec Spec) (*Result, error) {
 	}
 	if spec.MaxNext > MaxMaxNext {
 		spec.MaxNext = MaxMaxNext
+	}
+	// entities mode without an extractor would panic mid-walk; a clear
+	// error up front beats a stack trace ten pages in
+	if spec.Mode == "entities" && c.LLM == nil {
+		return nil, fmt.Errorf("entities mode needs an LLM")
 	}
 	var until time.Time
 	if spec.UntilDate != "" {

@@ -187,3 +187,53 @@ func (t localTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r.URL.Scheme, r.URL.Host = "https", orig
 	return resp, err
 }
+
+// hostFetcher proves a host can feed the walk from its own source: it
+// counts fetches instead of touching the network, exactly what an
+// adopting project would wrap around its own ladder.
+type hostFetcher struct {
+	pages   map[string]string
+	fetched []string
+}
+
+func (h *hostFetcher) Fetch(ctx context.Context, rawURL string) (*fetch.Result, error) {
+	h.fetched = append(h.fetched, rawURL)
+	body, ok := h.pages[strings.TrimSuffix(rawURL, "/p2")]
+	if !ok {
+		return nil, fmt.Errorf("no fixture for %s", rawURL)
+	}
+	return &fetch.Result{HTML: []byte(body), FinalURL: rawURL, Method: "host"}, nil
+}
+func (h *hostFetcher) HeadlessAvailable() bool { return false }
+func (h *hostFetcher) ClickNext(ctx context.Context, rawURL string, maxPresses int, onPage func([]byte, string)) (int, string) {
+	return 0, "host has no browser"
+}
+
+func TestCrawlRunsOnAHostFetcher(t *testing.T) {
+	h := &hostFetcher{pages: map[string]string{
+		"https://host.example/list": `<html><body><main><p>one</p><a rel="next" href="/list/p2">next</a></main></body></html>`,
+		// p2 strips to the same fixture: its next points back, and the loop guard ends the walk
+		"https://host.example/list/p2": `<html><body><main><p>one</p><a rel="next" href="/list">next</a></main></body></html>`,
+	}}
+	c := &Crawler{Fetcher: h}
+	res, err := c.Run(context.Background(), Spec{StartURL: "https://host.example/list", Mode: "md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Pages) < 1 || !strings.Contains(res.Pages[0].MD, "one") {
+		t.Errorf("pages = %+v", res.Pages)
+	}
+	if len(res.Methods) == 0 || res.Methods[0] != "host" {
+		t.Errorf("methods = %v", res.Methods)
+	}
+}
+
+func TestEntitiesModeWithoutLLMIsAnErrorNotAPanic(t *testing.T) {
+	h := &hostFetcher{pages: map[string]string{
+		"https://host.example/": `<html><body><main><p>one</p></main></body></html>`,
+	}}
+	c := &Crawler{Fetcher: h}
+	if _, err := c.Run(context.Background(), Spec{StartURL: "https://host.example/", Mode: "entities", What: "titles"}); err == nil {
+		t.Error("expected a clear error, got success (or a panic survived)")
+	}
+}

@@ -57,6 +57,14 @@ type Link struct {
 // Page converts an HTML document to Markdown. baseURL resolves relative
 // links and images; empty is allowed and leaves them as written.
 func Page(body []byte, baseURL string) Result {
+	return PageOpts(body, baseURL, true)
+}
+
+// PageOpts is Page with anchor rendering chosen: links=false keeps the
+// anchor text and drops the target — plain reading text, what a
+// summary or a watcher wants rather than a map of where everything
+// points.
+func PageOpts(body []byte, baseURL string, links bool) Result {
 	nodes, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		// a page that does not parse is still text worth having
@@ -64,7 +72,7 @@ func Page(body []byte, baseURL string) Result {
 	}
 	base, _ := url.Parse(baseURL)
 
-	ctx := &ctx{base: base, links: map[string]bool{}}
+	ctx := &ctx{base: base, links: map[string]bool{}, emitLinks: links}
 	root := ctx.bodyOf(nodes)
 	var sb strings.Builder
 	ctx.walk(&sb, root, false)
@@ -76,10 +84,11 @@ func Page(body []byte, baseURL string) Result {
 
 // ctx carries per-document state through the walk.
 type ctx struct {
-	base     *url.URL
-	title    string
-	links    map[string]bool
-	linkList []Link
+	base      *url.URL
+	title     string
+	links     map[string]bool
+	emitLinks bool
+	linkList  []Link
 }
 
 // bodyOf digs out the body element (html.Parse always produces a full
@@ -234,7 +243,7 @@ func (c *ctx) anchor(sb *strings.Builder, n *html.Node) {
 		}
 	}
 	href := c.resolve(attr(n, "href"))
-	if href == "" {
+	if href == "" || !c.emitLinks {
 		sb.WriteString(text)
 		return
 	}
