@@ -65,7 +65,7 @@ func newTestEnv(t *testing.T, withLLM bool) *testEnv {
 	env.st = st
 	t.Cleanup(func() { st.Close() })
 
-	fetcher := &fetch.Fetcher{Client: &http.Client{Transport: siteTransport{env.site}}}
+	fetcher := &fetch.Fetcher{Client: &http.Client{Transport: siteTransport{env.site}}, DisableHeadless: true}
 	var client *llm.Client
 	if withLLM {
 		client = llm.New(llm.Config{URL: env.llm.URL, Model: "test"})

@@ -53,6 +53,12 @@ type Fetcher struct {
 	// Headless enables the headless tier explicitly (tests use this to
 	// force the ladder shape).
 	Headless bool
+	// DisableHeadless forces the headless tier off, even when a browser
+	// exists on the machine. CI runners ship Chrome, and without this
+	// switch tests would depend on the host: a js-shell fixture would
+	// escalate to a real browser launch and the run would be neither
+	// fast nor deterministic.
+	DisableHeadless bool
 }
 
 // Fetch pulls a URL through the ladder. ctx bounds the whole climb, not
@@ -138,6 +144,9 @@ func (f *Fetcher) jsShell(body []byte) bool {
 // Empty means the headless tier is unavailable — an honest absence, not
 // an error.
 func (f *Fetcher) chromePath() string {
+	if f.DisableHeadless {
+		return ""
+	}
 	if f.ChromeBin != "" {
 		return f.ChromeBin
 	}

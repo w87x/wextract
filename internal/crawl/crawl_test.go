@@ -81,7 +81,7 @@ func TestCrawlWalk(t *testing.T) {
 
 	// the stub server only listens on 127.0.0.1; localTransport keeps the
 	// real-looking URLs while every byte comes from memory
-	c := &Crawler{Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}}}
+	c := &Crawler{Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}, DisableHeadless: true}}
 
 	res, err := c.Run(context.Background(), Spec{StartURL: srv.URL + "/list?p=1", Mode: "md"})
 	if err != nil {
@@ -98,7 +98,7 @@ func TestCrawlWalk(t *testing.T) {
 func TestCrawlMaxPages(t *testing.T) {
 	srv := crawlServer()
 	defer srv.Close()
-	c := &Crawler{Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}}}
+	c := &Crawler{Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}, DisableHeadless: true}}
 
 	res, err := c.Run(context.Background(), Spec{StartURL: srv.URL + "/list?p=1", Mode: "md", MaxPages: 2})
 	if err != nil {
@@ -118,7 +118,7 @@ func TestCrawlStopsOnDuplicate(t *testing.T) {
 		w.Write([]byte(`<html><body><article><p>the very same words every time</p></article><a rel="next" href="/loop?p=2">next</a></body></html>`))
 	}))
 	defer srv.Close()
-	c := &Crawler{Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}}}
+	c := &Crawler{Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}, DisableHeadless: true}}
 
 	res, err := c.Run(context.Background(), Spec{StartURL: srv.URL + "/loop", Mode: "md", MaxPages: 10})
 	if err != nil {
@@ -139,7 +139,7 @@ func TestCrawlEntities(t *testing.T) {
 	defer llmSrv.Close()
 
 	c := &Crawler{
-		Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}},
+		Fetcher: &fetch.Fetcher{Client: &http.Client{Transport: localTransport{srv}}, DisableHeadless: true},
 		LLM:     llm.New(llm.Config{URL: llmSrv.URL, Model: "m"}),
 	}
 	res, err := c.Run(context.Background(), Spec{
@@ -175,7 +175,9 @@ func TestStopForDate(t *testing.T) {
 
 // localTransport keeps hostnames but dials the local test server — the
 // crawler sees real URLs (absolute next links resolve against them) while
-// every byte comes from memory.
+// every byte comes from memory. Every test fetcher also sets
+// DisableHeadless: CI runners ship a real Chrome, and a js-shell-shaped
+// fixture would otherwise escalate to a live browser launch.
 type localTransport struct{ srv *httptest.Server }
 
 func (t localTransport) RoundTrip(r *http.Request) (*http.Response, error) {

@@ -23,7 +23,10 @@ func (t stubTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func stubFetcher(srv *httptest.Server, mut ...func(*Fetcher)) *Fetcher {
-	f := &Fetcher{Client: &http.Client{Transport: stubTransport{srv}}}
+	// DisableHeadless: CI runners ship a real Chrome, and these tests
+	// assert the ladder shape — the headless tier must be deterministically
+	// off no matter what the host has installed.
+	f := &Fetcher{Client: &http.Client{Transport: stubTransport{srv}}, DisableHeadless: true}
 	for _, m := range mut {
 		m(f)
 	}
