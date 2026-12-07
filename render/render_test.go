@@ -72,3 +72,11 @@ func TestPageOptsNoLinksKeepsText(t *testing.T) {
 		t.Errorf("link target survived links=false:\n%s", p.MD)
 	}
 }
+
+func TestTitleFallsBackToTabTitle(t *testing.T) {
+	// a listing page with no h1/h2: the tab title is the only title it has
+	html := []byte(`<html><head><title>/a</title></head><body><p>Content of /a.</p></body></html>`)
+	if p := Page(html, "https://x.example/a"); p.Title != "/a" {
+		t.Errorf("title = %q, want the tab title", p.Title)
+	}
+}

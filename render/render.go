@@ -78,6 +78,11 @@ func PageOpts(body []byte, baseURL string, links bool) Result {
 	ctx.walk(&sb, root, false)
 
 	md := collapseBlank(sb.String())
+	// a page with no h1/h2 still deserves a title: fall back to the tab title
+	// rather than reporting nothing
+	if ctx.title == "" {
+		ctx.title = Title(body)
+	}
 	res := Result{Title: ctx.title, MD: md, Links: ctx.linkList}
 	return res
 }
