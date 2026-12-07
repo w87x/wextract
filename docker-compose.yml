@@ -1,0 +1,28 @@
+# One-command run: wextract with a FlareSolverr sidecar for challenge
+# pages. The LLM tier is optional — point WEXTRACT_LLM_URL at any
+# OpenAI-compatible endpoint (ollama, llama.cpp, vLLM, or a hosted one)
+# to turn entity extraction on.
+#
+#   docker compose up -d         # then open http://localhost:8080
+services:
+  wextract:
+    image: ghcr.io/w87x/wextract:latest
+    build: . # docker compose build, for local changes without the registry
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      # tier three: challenges a plain browser cannot pass
+      WEXTRACT_FLARE: http://flaresolverr:8191
+      # entities tier (optional) — example for a local ollama:
+      # WEXTRACT_LLM_URL: http://host.docker.internal:11434/v1
+      # WEXTRACT_LLM_MODEL: llama3.1
+    depends_on:
+      - flaresolverr
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    restart: unless-stopped
+    # its web UI is only needed by wextract, not by you
