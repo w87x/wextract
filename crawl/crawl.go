@@ -24,9 +24,9 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/w87x/wextract/internal/fetch"
+	"github.com/w87x/wextract/fetch"
 	"github.com/w87x/wextract/internal/llm"
-	"github.com/w87x/wextract/internal/render"
+	"github.com/w87x/wextract/render"
 )
 
 // Defaults and hard ceilings. The ceilings exist so a typo in max_pages

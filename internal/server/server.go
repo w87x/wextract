@@ -28,11 +28,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/w87x/wextract/internal/crawl"
-	"github.com/w87x/wextract/internal/fetch"
+	"github.com/w87x/wextract/crawl"
+	"github.com/w87x/wextract/fetch"
 	"github.com/w87x/wextract/internal/llm"
-	"github.com/w87x/wextract/internal/render"
 	"github.com/w87x/wextract/internal/store"
+	"github.com/w87x/wextract/render"
 )
 
 //go:embed static

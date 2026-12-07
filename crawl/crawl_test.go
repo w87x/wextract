@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/w87x/wextract/internal/fetch"
+	"github.com/w87x/wextract/fetch"
 	"github.com/w87x/wextract/internal/llm"
 )
 

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/w87x/wextract/internal/fetch"
+	"github.com/w87x/wextract/fetch"
 	"github.com/w87x/wextract/internal/llm"
 	"github.com/w87x/wextract/internal/store"
 )

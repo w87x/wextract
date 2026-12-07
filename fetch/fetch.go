@@ -21,7 +21,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/w87x/wextract/internal/render"
+	"github.com/w87x/wextract/render"
 )
 
 // Tiers, in escalation order.

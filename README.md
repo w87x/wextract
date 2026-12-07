@@ -94,6 +94,30 @@ Flags and environment, flags win:
 — it runs the same on Apple Silicon and on servers. Tags `v*` build the
 image and the static binaries in CI (`.github/workflows/release.yml`).
 
+## Use as a Go library
+
+The extraction mechanics are importable; only the service plumbing
+(store, HTTP server, LLM client) stays under `internal/`:
+
+```go
+import (
+	"github.com/w87x/wextract/render" // HTML → Markdown: readability drops, GFM tables, absolute links
+	"github.com/w87x/wextract/fetch"  // escalation ladder: plain HTTP → headless Chromium → FlareSolverr
+	"github.com/w87x/wextract/crawl"  // pagination walker: rel=next / next-word / +1 page params, JS next presses
+)
+```
+
+## Behind a corporate proxy
+
+The fetch ladder honors `http_proxy`/`https_proxy`. If the proxy
+re-signs TLS (a MITM), mount the CA bundle and point `SSL_CERT_FILE`
+at it — Go reads it natively, and so does the in-container Chromium:
+
+```
+docker run -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro \
+  -e SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt ...
+```
+
 ## Design notes
 
 - **Pure Go, no CGO.** The SQLite driver is `modernc.org/sqlite`, so the
