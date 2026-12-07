@@ -1,0 +1,6 @@
+wextract
+*.db
+*.db-wal
+*.db-shm
+data/
+dist/
