@@ -1,0 +1,60 @@
+# Release: on a v* tag, ship the multi-arch container to GHCR and the
+# static binaries to the GitHub release. Both architectures build from
+# the same CGO-free source; the container needs qemu only for its
+# runtime stage (apt installing arm64 chromium), go build itself
+# cross-compiles natively.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build
+        run: |
+          set -e
+          VERSION=${GITHUB_REF_NAME#v}
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${target%/*}; arch=${target#*/}
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.Version=${VERSION}" \
+              -o dist/wextract-${os}-${arch} .
+            tar -czf dist/wextract-${os}-${arch}.tar.gz -C dist wextract-${os}-${arch}
+          done
+      - name: upload to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${GITHUB_REF_NAME#v}
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${GITHUB_REF_NAME}
